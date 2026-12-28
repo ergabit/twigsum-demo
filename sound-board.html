@@ -1,0 +1,128 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Twigsum sound board (dev audition)</title>
+<style>
+  body {
+    font: 16px system-ui;
+    margin: 20px;
+    max-width: 760px;
+    background: #0b2230;
+    color: #e6f2f6;
+  }
+  button {
+    margin: 3px;
+    padding: 8px 12px;
+    border-radius: 14px;
+    border: 0;
+    background: #2f7fa8;
+    color: #fff;
+    font-weight: 700;
+  }
+  h2 {
+    margin-top: 22px;
+  }
+  code {
+    color: #ffd98a;
+  }
+</style>
+<h1>Twigsum sound board</h1>
+<p>
+  Curated CC0 samples (Kenney packs; music &quot;Summer Memories&quot; by Juhani Junkala from
+  OpenGameArt, CC0), see <code>docs/AUDIO-SOURCES.md</code>. Measured, not yet heard: please listen.
+  The game applies pitch &plusmn;3 %, volume &plusmn;1.5 dB, a rising pentatonic run (one rung per
+  lit tip, at most 8) on a solved board, a pentatonic knock ladder for squares closed by one drop,
+  and runs everything through a make-up gain, limiter and soft clip. The snap tock is the most
+  frequent cue and sits under the solve run, the check chime and the win chord; the drag-over tick
+  is very quiet and rate-limited.
+</p>
+<div id="b"></div>
+<script>
+  const POOLS = {
+    lift: ['lift1', 'lift2', 'lift3', 'lift4'],
+    snap: ['snap1', 'snap2', 'snap3', 'snap4'],
+    over: ['over1', 'over2'],
+    cancel: ['cancel1', 'cancel2'],
+    notyet: ['notyet1'],
+    run: ['run1', 'run2'],
+    check: ['check1', 'check2'],
+    flip: ['flip1', 'flip2'],
+    square: ['square1', 'square2'],
+    undo: ['undo1', 'undo2'],
+    restart: ['restart1'],
+    hint: ['hint1'],
+    win: ['win'],
+    star: ['star'],
+    coin: ['coin1'],
+    refuse: ['refuse1'],
+    tap: ['tap1', 'tap2'],
+    open: ['open'],
+  };
+  const LADDERS = {
+    run: ['solve run (8 tips, rising)', [0, 2, 4, 7, 9, 12, 14, 16], 110],
+    square: ['4 squares closed by one drop', [0, 2, 4, 7], 120],
+    star: ['3 stars (rising)', [0, 4, 7], 260],
+    coin: ['3 coin dings', [0, 3, 5], 110],
+  };
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const ext = document.createElement('audio').canPlayType('audio/ogg; codecs="vorbis"')
+    ? 'ogg'
+    : 'm4a';
+  let music = null;
+  async function buf(n) {
+    const r = await fetch(`./audio/${n}.${ext}`);
+    return ctx.decodeAudioData(await r.arrayBuffer());
+  }
+  function play(b, rate = 1) {
+    const s = ctx.createBufferSource();
+    s.buffer = b;
+    s.playbackRate.value = rate;
+    s.connect(ctx.destination);
+    s.start();
+    return s;
+  }
+  const root = document.getElementById('b');
+  for (const [cue, files] of Object.entries(POOLS)) {
+    const h = document.createElement('h2');
+    h.textContent = cue;
+    root.append(h);
+    for (const f of files) {
+      const b = document.createElement('button');
+      b.textContent = f;
+      b.onclick = async () => {
+        ctx.resume();
+        play(await buf(f));
+      };
+      root.append(b);
+    }
+    const L = LADDERS[cue];
+    if (L) {
+      const b = document.createElement('button');
+      b.textContent = L[0];
+      b.onclick = async () => {
+        ctx.resume();
+        const xs = await Promise.all(files.map(buf));
+        L[1].forEach((st, k) =>
+          setTimeout(() => play(xs[k % xs.length], 2 ** (st / 12)), k * L[2]),
+        );
+      };
+      root.append(b);
+    }
+  }
+  const h = document.createElement('h2');
+  h.textContent = 'music (loop)';
+  root.append(h);
+  const mb = document.createElement('button');
+  mb.textContent = 'play / stop';
+  mb.onclick = async () => {
+    ctx.resume();
+    if (music) {
+      music.stop();
+      music = null;
+      return;
+    }
+    const s = play(await buf('music'));
+    s.loop = true;
+    music = s;
+  };
+  root.append(mb);
+</script>
